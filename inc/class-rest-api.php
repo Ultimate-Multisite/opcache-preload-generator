@@ -281,7 +281,7 @@ class Rest_API {
 			$meta    = [];
 		}
 
-		// Filter to WordPress files (within ABSPATH).
+		// Filter to files of this site.
 		$scripts = $analyzer->filter_wordpress_scripts($scripts);
 
 		// Apply exclude patterns (test files, etc.).

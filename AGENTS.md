@@ -48,9 +48,11 @@ Tests run in multisite mode (`WP_TESTS_MULTISITE=1`).
 ├── inc/                           # PSR-4 autoloaded classes (OPcache_Preload_Generator\)
 │   ├── class-plugin.php           # Main bootstrap, singleton pattern
 │   ├── class-opcache-analyzer.php # OPcache statistics analysis
-│   ├── class-file-safety-analyzer.php  # Preload safety checks
+│   ├── class-file-safety-analyzer.php  # List of known unsafe files, warnings for display
+│   ├── class-preload-selector.php      # Decides which files are safe to preload
 │   ├── class-preload-generator.php     # Generates preload.php files
-│   ├── class-dependency-resolver.php   # Class dependency ordering
+│   ├── class-preload-verifier.php      # Tests a preload file in child PHP processes (WP-CLI only)
+│   ├── verify-page.php                 # Child process script: loads one page and reports it
 │   ├── class-admin-page.php            # WordPress admin UI
 │   ├── class-ajax-handler.php          # AJAX endpoints
 │   ├── class-cli-command.php           # WP-CLI commands

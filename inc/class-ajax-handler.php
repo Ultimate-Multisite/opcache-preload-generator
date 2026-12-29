@@ -67,9 +67,10 @@ class Ajax_Handler {
 	/**
 	 * Get files for preloading from OPcache statistics.
 	 *
-	 * Automatically selects top files based on hit count.
+	 * Automatically selects top files based on hit count, without the files
+	 * that are unsafe to preload.
 	 *
-	 * @return array<array{path: string, method: string}>
+	 * @return array<string>
 	 */
 	private function get_files_for_preload(): array {
 
@@ -91,28 +92,17 @@ class Ajax_Handler {
 		foreach ($scripts as $script) {
 			$path = $script['full_path'] ?? '';
 
-			if (empty($path) || ! file_exists($path)) {
-				continue;
-			}
-
-			// Fast blacklist check first (path-only, no file I/O).
-			if ($this->plugin->safety_analyzer->is_blacklisted($path)) {
-				continue;
-			}
-
-			// Full safety analysis.
-			$analysis = $this->plugin->safety_analyzer->analyze_file($path);
-
-			// Only include safe files.
-			if ($analysis['safe'] && empty($analysis['errors'])) {
-				$files[] = [
-					'path'   => $path,
-					'method' => 'opcache_compile_file',
-				];
+			if (file_exists($path) && ! $this->plugin->safety_analyzer->is_blacklisted($path)) {
+				$files[] = $path;
 			}
 		}
 
-		return $files;
+		// Reading all code of a large site can take longer than a normal request.
+		if (function_exists('set_time_limit')) {
+			set_time_limit(300);
+		}
+
+		return $this->plugin->preload_selector->select($files, $analyzer->get_site_root())['files'];
 	}
 
 	/**
@@ -142,7 +132,7 @@ class Ajax_Handler {
 		$options     = [
 			'validate_files' => true,
 			'output_path'    => $output_path,
-			'abspath'        => ABSPATH,
+			'site_root'      => $this->plugin->opcache_analyzer->get_site_root(),
 		];
 
 		$result = $this->plugin->preload_generator->write_file($files_config, $output_path, $options);
@@ -157,7 +147,7 @@ class Ajax_Handler {
 
 		wp_send_json_success(
 			[
-				'message'    => __('Preload file generated successfully.', 'opcache-preload-generator'),
+				'message'    => __('Preload file generated. Run "wp opcache-preload verify" before you use it, because an error in it stops PHP from starting.', 'opcache-preload-generator'),
 				'path'       => $output_path,
 				'info'       => $info,
 				'php_config' => $this->plugin->preload_generator->get_php_ini_config($output_path),
@@ -258,7 +248,7 @@ class Ajax_Handler {
 		$options = [
 			'validate_files' => true,
 			'output_path'    => $settings['output_path'],
-			'abspath'        => ABSPATH,
+			'site_root'      => $this->plugin->opcache_analyzer->get_site_root(),
 		];
 
 		$content = $this->plugin->preload_generator->preview($files_config, $options);

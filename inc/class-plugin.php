@@ -67,11 +67,11 @@ class Plugin {
 	public ?Ajax_Handler $ajax_handler = null;
 
 	/**
-	 * Dependency resolver instance.
+	 * Preload selector instance.
 	 *
-	 * @var Dependency_Resolver|null
+	 * @var Preload_Selector|null
 	 */
-	public ?Dependency_Resolver $dependency_resolver = null;
+	public ?Preload_Selector $preload_selector = null;
 
 	/**
 	 * REST API instance.
@@ -128,7 +128,7 @@ class Plugin {
 
 		require_once OPCACHE_PRELOAD_DIR . 'inc/class-opcache-analyzer.php';
 		require_once OPCACHE_PRELOAD_DIR . 'inc/class-file-safety-analyzer.php';
-		require_once OPCACHE_PRELOAD_DIR . 'inc/class-dependency-resolver.php';
+		require_once OPCACHE_PRELOAD_DIR . 'inc/class-preload-selector.php';
 		require_once OPCACHE_PRELOAD_DIR . 'inc/class-preload-generator.php';
 		require_once OPCACHE_PRELOAD_DIR . 'inc/class-rest-api.php';
 
@@ -136,6 +136,7 @@ class Plugin {
 		require_once OPCACHE_PRELOAD_DIR . 'inc/class-ajax-handler.php';
 
 		if (defined('WP_CLI') && WP_CLI) {
+			require_once OPCACHE_PRELOAD_DIR . 'inc/class-preload-verifier.php';
 			require_once OPCACHE_PRELOAD_DIR . 'inc/class-cli-command.php';
 		}
 	}
@@ -147,11 +148,11 @@ class Plugin {
 	 */
 	private function init_components(): void {
 
-		$this->opcache_analyzer    = new OPcache_Analyzer();
-		$this->safety_analyzer     = new File_Safety_Analyzer();
-		$this->dependency_resolver = new Dependency_Resolver();
-		$this->preload_generator   = new Preload_Generator($this->safety_analyzer, $this->dependency_resolver);
-		$this->rest_api            = new Rest_API($this);
+		$this->opcache_analyzer  = new OPcache_Analyzer();
+		$this->safety_analyzer   = new File_Safety_Analyzer();
+		$this->preload_selector  = new Preload_Selector();
+		$this->preload_generator = new Preload_Generator();
+		$this->rest_api          = new Rest_API($this);
 
 		if (is_admin()) {
 			$this->admin_page   = new Admin_Page($this);
