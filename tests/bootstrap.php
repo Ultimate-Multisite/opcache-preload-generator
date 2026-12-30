@@ -57,7 +57,10 @@ function _manually_load_plugin() {
 	// Load the classes directly.
 	require_once $plugin_dir . '/inc/class-opcache-analyzer.php';
 	require_once $plugin_dir . '/inc/class-file-safety-analyzer.php';
+	require_once $plugin_dir . '/vendor/autoload.php';
+	require_once $plugin_dir . '/inc/class-preload-selector.php';
 	require_once $plugin_dir . '/inc/class-preload-generator.php';
+	require_once $plugin_dir . '/inc/class-preload-verifier.php';
 }
 
 tests_add_filter('muplugins_loaded', '_manually_load_plugin');

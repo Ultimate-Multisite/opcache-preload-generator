@@ -30,7 +30,9 @@ The plugin automatically identifies which PHP files are most frequently accessed
 
 - **Automatic File Detection** - Uses OPcache statistics to identify hot files
 - **Smart Reference Algorithm** - Uses WordPress core files as reference points for threshold calculation
-- **Safety Analysis** - Filters files with side effects, dependency issues, or conflicts
+- **Safety Analysis** - Leaves out files that would change how the site behaves if they are preloaded
+- **Testing Before Use** - WP-CLI starts PHP with the new file and compares pages before saving it
+- **Bedrock and Release Directories** - Covers plugins and Composer packages outside of the WordPress directory
 - **Interactive Threshold Slider** - Visual control over how many files to include
 - **Context-Aware UI** - Different workflows for new users, file generated, and active states
 - **File Preview** - See which files will be included before generating
@@ -69,6 +71,31 @@ The plugin automatically identifies which PHP files are most frequently accessed
    ```
 3. Restart PHP-FPM or your web server
 
+### With WP-CLI (Recommended)
+
+```bash
+wp opcache-preload generate                   # select, test and save
+wp opcache-preload generate --threshold=0.01  # include nearly every cached file
+wp opcache-preload verify                     # test the saved file again
+wp opcache-preload debug-file <file>          # show why a file is left out
+```
+
+`generate` and `verify` start separate PHP processes with the preload file. They check that PHP starts and that pages have the same status and HTML tags as without it. If not, `generate` keeps the old file. The admin page can't run these tests, so run `verify` after you generate a file there.
+
+By default they test the home page, or the home pages of up to 20 sites on multisite. Use `--urls` to test the pages that matter to you. Each test loads the page for real, with the live database.
+
+### Deploying New Code
+
+Preloaded code stays in memory until PHP restarts. If other code loads a second copy of the same functions, PHP stops with a "Cannot redeclare" error. So **restart PHP-FPM at the same moment as you change the code**, not some time later.
+
+If each deploy goes to a new directory and then switches a symlink, requests between the switch and the restart fail. Stop PHP-FPM before the switch, or start a new pool for the new release. Use `--root` with the symlink so that the preload file follows it:
+
+```bash
+wp opcache-preload generate --output=/srv/www/example.com/shared/preload.php --root=/srv/www/example.com/current
+```
+
+Files that no longer exist are skipped, but run `verify` for every release before it goes live.
+
 ### Regenerating
 
 Use **"Regenerate Preload File"** to update the preload file with current OPcache statistics. Recommended periodically or after major updates.
@@ -78,8 +105,9 @@ Use **"Regenerate Preload File"** to update the preload file with current OPcach
 1. **Reference File Detection**: Finds a WordPress core file (l10n.php, option.php, etc.) that's loaded on every request
 2. **Threshold Calculation**: `reference_hits × threshold_percentage = cutoff_hits`
 3. **File Selection**: Includes all files with `hits >= cutoff_hits`
-4. **Safety Filtering**: Excludes files with side effects or dependency issues
-5. **Preload Generation**: Creates a `preload.php` file with `opcache_compile_file()` calls
+4. **Safety Filtering**: Leaves out files that are not safe to preload (see [Safety Analysis](#safety-analysis))
+5. **Preload Generation**: Creates a `preload.php` file that compiles the files with `opcache_compile_file()`, without running them
+6. **Testing** (WP-CLI): Starts PHP with the file and compares pages
 
 ## Project Structure
 
@@ -90,7 +118,9 @@ opcache-preload-generator/
 │   ├── class-plugin.php           # Main plugin class
 │   ├── class-opcache-analyzer.php # OPcache statistics analysis
 │   ├── class-preload-generator.php # Preload file generation
-│   ├── class-file-safety-analyzer.php  # Safety checks
+│   ├── class-file-safety-analyzer.php  # List of known unsafe files
+│   ├── class-preload-selector.php # Decides which files are safe
+│   ├── class-preload-verifier.php # Tests a preload file in separate PHP processes
 │   ├── class-admin-page.php       # Admin UI
 │   ├── class-ajax-handler.php     # AJAX endpoints
 │   └── ...
@@ -123,13 +153,15 @@ vendor/bin/phpcbf  # Auto-fix
 
 ## Safety Analysis
 
-The plugin checks files for:
+A preloaded class or function exists on every request and every site, before any WordPress code runs. The plugin leaves out files where that makes a difference:
 
-- **Side Effects** - Code that executes on include (echo, direct calls)
-- **Dependency Issues** - Classes extending unavailable classes
-- **Define Conflicts** - Multiple define() calls
-- **Path Constants** - __DIR__/__FILE__ usage in class properties
-- **Blacklisted Files** - Known problematic WordPress core files
+- **Existence checks** - Some code on the site checks for the class or function with `class_exists()`, `function_exists()` or similar. Preloading would change the answer. Core files that are loaded before every such check can still be preloaded.
+- **Copies** - Another plugin has its own version of the same class.
+- **Classes with other code** - The file declares a class and also runs code. PHP never includes the file of a preloaded class, so that code would not run.
+- **Missing parents** - The class extends or uses something that is not preloaded.
+- **Known unsafe files** - A list of WordPress core files and paths.
+
+The plugin reads all PHP files of the site for this, so it can take a few minutes on a large network. It can't see checks with a name that is built at runtime, such as `class_exists($name)`. Leave out files with `--exclude` if you find such a case.
 
 ## FAQ
 
@@ -140,6 +172,10 @@ If all your cached files have high hit counts, lowering the threshold won't show
 **Why does the reference file hit count keep increasing?**
 
 The reference file's hit count grows as the OPcache warms up. This is normal and expected.
+
+**How much faster is it?**
+
+Expect a few percent less CPU time per request, not more, because OPcache already does most of the work. Measure it on your own site. It uses more OPcache memory and makes PHP start a few seconds later.
 
 **Is preloading right for my site?**
 

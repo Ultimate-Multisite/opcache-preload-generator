@@ -18,7 +18,8 @@ OPcache Preload Generator helps you create optimized preload files for PHP's OPc
 
 * **OPcache Statistics Analysis** - View which files are cached and their hit counts
 * **Smart File Suggestions** - Automatically suggests the most beneficial files for preloading
-* **Safety Analysis** - Detects files with side effects or dependency issues that could cause problems
+* **Safety Analysis** - Leaves out files that would change how the site behaves if they are preloaded
+* **Testing Before Use** - WP-CLI starts PHP with the new file and compares pages before saving it
 * **Preload File Generation** - Creates a ready-to-use preload.php file
 * **Educational Content** - Learn how preloading works and best practices
 
@@ -37,14 +38,13 @@ OPcache Preload Generator helps you create optimized preload files for PHP's OPc
 
 = Safety Analysis =
 
-The plugin checks each file for potential issues:
+A preloaded class or function exists on every request and every site, before any WordPress code runs. The plugin leaves out files where that makes a difference:
 
-* **Blacklisted files** - Known problematic WordPress core files
-* **Side effects** - Code that executes on include (echo, direct function calls)
-* **Define conflicts** - Files with define() calls that may conflict
-* **Path constants** - Use of __DIR__/__FILE__ in class properties
-* **Conditional definitions** - class_exists() checks that won't work with preloading
-* **Missing dependencies** - Classes that extend/implement unavailable classes
+* **Existence checks** - Other code checks for the class or function, for example with class_exists()
+* **Copies** - Another plugin has its own version of the same class
+* **Classes with other code** - The file declares a class and also runs code, which would be skipped
+* **Missing parents** - The class extends or uses something that is not preloaded
+* **Known unsafe files** - A list of WordPress core files and paths
 
 == Installation ==
 
@@ -59,6 +59,8 @@ After generating your preload.php file, add this to your php.ini:
 `opcache.preload=/path/to/wordpress/preload.php`
 `opcache.preload_user=www-data`
 
+Test the file first with `wp opcache-preload verify`. An error in it stops PHP from starting.
+
 Replace `/path/to/wordpress/` with your actual WordPress root path and `www-data` with your web server user.
 
 == Frequently Asked Questions ==
@@ -71,15 +73,27 @@ OPcache preloading is a PHP 7.4+ feature that loads specified PHP files into mem
 
 Preloading works best on sites with stable code that doesn't change frequently. It's ideal for production environments. Changes to preloaded files require a PHP-FPM restart to take effect.
 
-= Why are some files marked as unsafe? =
+If each deploy goes to a new directory, restart PHP-FPM at the same moment as you switch to it. Requests in between fail with a "Cannot redeclare" error.
 
-Some files have code that executes immediately when included, or have dependencies that may not be available during preload. These files can cause errors if preloaded.
+= Why are some files left out? =
+
+Preloading them would change how your site behaves. Run `wp opcache-preload debug-file <file>` to see the reason for a file.
 
 = Can I preload plugin files? =
 
-Yes, but be cautious. Plugin files may have dependencies on WordPress core functions that aren't available during preload. The safety analyzer helps identify these issues.
+Yes. Files are only compiled, not run, so they can use WordPress functions. On multisite, preloaded plugin classes also exist on sites where the plugin is not active, so the plugin leaves out every class that other code checks for.
 
 == Changelog ==
+
+= Unreleased =
+* New: WP-CLI tests a preload file in separate PHP processes before saving it, and `wp opcache-preload verify` tests an existing one
+* New: Supports Bedrock and other sites with plugins or Composer packages outside of the WordPress directory
+* New: `--root`, `--output`, `--exclude` and `--urls` options for `wp opcache-preload generate`
+* Changed: Files are compiled and never executed, so the order of files no longer matters
+* Fixed: Files are left out if other code checks whether their classes or functions exist, or has its own copy of them. Preloading them could make pages slower or break them
+* Fixed: Generating a new file while preloading is active no longer drops files that are already preloaded
+* Fixed: A failed write no longer leaves an incomplete preload file
+* Fixed: The WP-CLI access token is deleted after each request
 
 = 1.1.1 =
 Version 1.1.1 - Released on 2026-08-19

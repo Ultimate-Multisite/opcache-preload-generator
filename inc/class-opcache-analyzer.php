@@ -116,10 +116,10 @@ class OPcache_Analyzer {
 	 * close to the reference file's hits is considered a high-hit file.
 	 *
 	 * The algorithm:
-	 * 1. Filter to WordPress files only (files within ABSPATH)
+	 * 1. Filter to files of this site only (see get_site_root())
 	 * 2. Find a reference file (e.g., class-wp-hook.php) that's loaded on every request
 	 * 3. Use a percentage of its hit count as the threshold (default 50%)
-	 * 4. Return all files with hits >= threshold
+	 * 4. Return all files with hits >= threshold, and all files that are preloaded now
 	 *
 	 * @param float $threshold_ratio Ratio of reference file hits to use as threshold (default 0.5 = 50%).
 	 * @param int   $max_files       Maximum number of files to return (default 500).
@@ -132,7 +132,7 @@ class OPcache_Analyzer {
 
 		$all_scripts = $this->get_scripts_by_hits(0);
 
-		// Filter to WordPress files only.
+		// Filter to files of this site only.
 		$all_scripts = $this->filter_wordpress_scripts($all_scripts);
 
 		if (empty($all_scripts)) {
@@ -203,12 +203,17 @@ class OPcache_Analyzer {
 		// Calculate threshold as a percentage of reference hits.
 		$cutoff_hits = (int) ($reference_hits * $threshold_ratio);
 
+		// PHP doesn't count hits for a preloaded class, because its file is never
+		// included. Without this, generating a new file would drop those files.
+		$status    = $this->get_status(true);
+		$preloaded = array_flip($status['preload_statistics']['scripts'] ?? []);
+
 		// Select all files with hits >= threshold.
 		$selected = [];
 		foreach ($all_scripts as $script) {
 			$hits = $script['hits'] ?? 0;
 
-			if ($hits >= $cutoff_hits) {
+			if ($hits >= $cutoff_hits || isset($preloaded[ $script['full_path'] ])) {
 				$selected[] = $script;
 
 				if (count($selected) >= $max_files) {
@@ -327,31 +332,57 @@ class OPcache_Analyzer {
 	}
 
 	/**
-	 * Filter scripts to only include WordPress-related files.
+	 * Get the directory that holds all code of this site.
+	 *
+	 * This is ABSPATH on a standard install. When wp-content is outside of
+	 * ABSPATH, as with Bedrock, it is the directory that contains both, or its
+	 * parent if that is where Composer keeps the vendor directory.
+	 *
+	 * @return string Real path without a trailing slash.
+	 */
+	public function get_site_root(): string {
+
+		$abspath = (string) realpath(ABSPATH);
+		$content = (string) realpath(WP_CONTENT_DIR);
+		$root    = $abspath;
+
+		if ('' !== $content && 0 !== strpos($content . '/', $abspath . '/')) {
+			while (dirname($root) !== $root && 0 !== strpos($content . '/', $root . '/')) {
+				$root = dirname($root);
+			}
+
+			if (dirname($root) === $root) {
+				// They only have the filesystem root in common.
+				$root = $abspath;
+			} elseif (file_exists(dirname($root) . '/composer.json') && file_exists(dirname($root) . '/vendor/autoload.php')) {
+				$root = dirname($root);
+			}
+		}
+
+		/**
+		 * Filters the directory whose files can be preloaded.
+		 *
+		 * @param string $root Real path without a trailing slash.
+		 */
+		return (string) apply_filters('opcache_preload_site_root', $root);
+	}
+
+	/**
+	 * Filter scripts to only include the files of this site.
 	 *
 	 * @param array<int, array<string, mixed>> $scripts Scripts array.
 	 * @return array<int, array<string, mixed>>
 	 */
 	public function filter_wordpress_scripts(array $scripts): array {
 
-		$abspath = realpath(ABSPATH);
+		$root = $this->get_site_root() . '/';
 
 		return array_filter(
 			$scripts,
-			function ($script) use ($abspath) {
-				$path = $script['full_path'] ?? '';
+			function ($script) use ($root) {
+				$realpath = realpath($script['full_path'] ?? '');
 
-				if (empty($path)) {
-					return false;
-				}
-
-				$realpath = realpath($path);
-
-				if (! $realpath) {
-					return false;
-				}
-
-				return strpos($realpath, $abspath) === 0;
+				return false !== $realpath && 0 === strpos($realpath, $root);
 			}
 		);
 	}

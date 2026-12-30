@@ -7,7 +7,6 @@
 
 namespace OPcache_Preload_Generator\Tests;
 
-use OPcache_Preload_Generator\File_Safety_Analyzer;
 use OPcache_Preload_Generator\Preload_Generator;
 use WP_UnitTestCase;
 
@@ -36,7 +35,7 @@ class Preload_Generator_Test extends WP_UnitTestCase {
 	public function set_up(): void {
 
 		parent::set_up();
-		$this->generator = new Preload_Generator(new File_Safety_Analyzer());
+		$this->generator = new Preload_Generator();
 		$this->temp_dir  = sys_get_temp_dir() . '/opcache-preload-test-' . uniqid();
 		mkdir($this->temp_dir);
 	}
