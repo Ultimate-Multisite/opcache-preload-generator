@@ -261,6 +261,12 @@ class Preload_Verifier {
 		 * @param string $binary Path to the binary.
 		 */
 		$command = [apply_filters('opcache_preload_php_binary', PHP_BINARY)];
+		$ini     = php_ini_loaded_file();
+
+		// PHP doesn't pass on its own -c option.
+		if ($ini) {
+			array_push($command, '-c', $ini);
+		}
 
 		foreach ($settings as $name => $value) {
 			array_push($command, '-d', $name . '=' . $value);

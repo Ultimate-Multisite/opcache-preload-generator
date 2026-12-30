@@ -189,9 +189,14 @@ class CLI_Command extends \WP_CLI_Command {
 		\WP_CLI::log('Checking which files are safe to preload...');
 
 		$urls        = $this->get_test_urls($assoc_args);
-		$load_orders = array_map([$this->get_verifier(), 'get_load_order'], $urls);
-		$selection   = $this->plugin->preload_selector->select($files, $options['site_root'], $load_orders);
-		$files       = $selection['files'];
+		$load_orders = array_filter(array_map([$this->get_verifier(), 'get_load_order'], $urls));
+
+		if (count($load_orders) < count($urls)) {
+			\WP_CLI::warning(sprintf('%d of %d test pages could not be loaded on the command line. Fewer WordPress core files can be selected without them.', count($urls) - count($load_orders), count($urls)));
+		}
+
+		$selection = $this->plugin->preload_selector->select($files, $options['site_root'], $load_orders);
+		$files     = $selection['files'];
 
 		foreach ($selection['excluded'] as $file => $reason) {
 			\WP_CLI::debug($this->get_relative_path($file) . ': ' . $reason, 'opcache-preload');
