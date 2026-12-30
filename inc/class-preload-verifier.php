@@ -147,16 +147,18 @@ class Preload_Verifier {
 	 *
 	 * @param string $preload_file Preload file.
 	 * @param string $url          Page URL.
-	 * @return string Empty if both are the same, or a description of the difference.
+	 * @return string|null Empty if both are the same, a description of the difference,
+	 *                     or null if the page already fails without the preload file.
 	 */
-	public function compare_page(string $preload_file, string $url): string {
+	public function compare_page(string $preload_file, string $url): ?string {
 
 		$expected = $this->load_page('', $url);
-		$actual   = $this->load_page($preload_file, $url);
 
 		if ('' !== $expected['error']) {
-			return ''; // The page is already broken, so it can't tell us anything.
+			return null;
 		}
+
+		$actual = $this->load_page($preload_file, $url);
 
 		if ($this->is_same($expected, $actual)) {
 			return '';

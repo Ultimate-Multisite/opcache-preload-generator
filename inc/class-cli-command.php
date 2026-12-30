@@ -317,9 +317,17 @@ class CLI_Command extends \WP_CLI_Command {
 		\WP_CLI::log(sprintf('PHP starts with %d preloaded files. Comparing %d pages...', $startup['scripts'] - 1, count($urls)));
 
 		$problems = false;
+		$tested   = 0;
 
 		foreach ($urls as $url) {
 			$difference = $verifier->compare_page($file, $url);
+
+			if (null === $difference) {
+				\WP_CLI::warning($url . ': not tested, because this page also fails without the preload file.');
+				continue;
+			}
+
+			++$tested;
 
 			if ('' !== $difference) {
 				$problems = true;
@@ -327,7 +335,11 @@ class CLI_Command extends \WP_CLI_Command {
 			}
 		}
 
-		return $problems;
+		if (0 === $tested) {
+			\WP_CLI::warning('No page could be tested. Choose other pages with --urls.');
+		}
+
+		return $problems || 0 === $tested;
 	}
 
 	/**
